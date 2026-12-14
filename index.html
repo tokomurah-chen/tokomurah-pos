@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>牧菈村 POS</title>
+<style>
+:root{--bg:#f5f5f5;--sf:#fff;--tx:#1a1a1a;--tx2:#555;--red:#c8102e;--bd:#e3d4d4;--ok:#1b7a3d;--warn:#b25e00}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:1rem;line-height:1.7;background:var(--bg);color:var(--tx);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{background:var(--red);color:#fff;padding:.75rem 1rem}
+header h1{font-size:1.375rem;line-height:1.4}
+nav{display:flex;gap:.5rem;overflow-x:auto;padding:.75rem 1rem;background:var(--sf);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+nav button{flex:0 0 auto;font-size:1rem;padding:.5rem 1rem;border:1px solid var(--bd);border-radius:2rem;background:var(--sf);color:var(--tx2);cursor:pointer}
+nav button.on{background:var(--red);border-color:var(--red);color:#fff}
+main{max-width:1000px;margin:0 auto;padding:1rem}
+section{display:none}section.on{display:block}
+h2{font-size:1.25rem;margin-bottom:.5rem}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:.75rem;padding:1rem;margin-bottom:1rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.5rem}
+input,select{font-size:1rem;padding:.6rem .75rem;border:1px solid var(--bd);border-radius:.5rem;background:#fff;color:var(--tx);flex:1 1 9rem;min-width:0}
+.btn{font-size:1rem;padding:.6rem 1.1rem;border:none;border-radius:.5rem;background:var(--red);color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
+.btn:disabled{opacity:.5}
+.hint{color:var(--tx2)}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:34rem}
+th,td{text-align:left;padding:.5rem;border-bottom:1px solid var(--bd)}
+th{color:var(--tx2);font-weight:500}
+.tag{display:inline-block;padding:0 .6rem;border-radius:1rem}
+.t-ok{background:#e4f4ea;color:var(--ok)}.t-warn{background:#fff0dc;color:var(--warn)}.t-bad{background:#fde6e9;color:var(--red)}.t-gray{background:#eee;color:#666}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin-bottom:1rem}
+.stat{background:var(--sf);border:1px solid var(--bd);border-radius:.75rem;padding:.75rem}
+.stat b{display:block;font-size:1.5rem;color:var(--red);line-height:1.4}
+.total{display:flex;justify-content:space-between;font-size:1.375rem;font-weight:600;margin:.75rem 0}
+.q button{width:2rem;height:2rem;border-radius:50%;border:1px solid var(--bd);background:#fff;cursor:pointer;font-size:1rem}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;align-items:center;justify-content:center;padding:1rem}
+.modal.on{display:flex}
+.box{background:#fff;border-radius:1rem;padding:1.25rem;width:100%;max-width:30rem;max-height:90vh;overflow-y:auto}
+.box pre{font-family:inherit;white-space:pre-wrap;background:#fff8f8;border:1px solid var(--bd);border-radius:.5rem;padding:.75rem;margin:.75rem 0;line-height:1.8}
+.pick{background:#fff8f8;border:1px solid var(--bd);border-radius:.5rem;padding:.75rem;margin:.5rem 0}
+.li{display:block;width:100%;text-align:left;font-size:1rem;padding:.5rem;margin-bottom:.25rem;border:1px solid var(--bd);border-radius:.5rem;background:#fff;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:calc(1.5rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:.6rem 1.2rem;border-radius:2rem;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center;z-index:30}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>牧菈村 POS 與庫存</h1></header>
+
+<div id="login" style="max-width:26rem;margin:2rem auto;padding:0 1rem">
+  <div class="card"><h2>🔒 請輸入密碼</h2>
+    <div class="row"><input id="pw" type="password" placeholder="密碼" onkeydown="if(event.key==='Enter')login()"></div>
+    <button class="btn" onclick="login()">登入</button>
+    <p id="lerr" style="color:var(--red);margin-top:.5rem"></p>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+<nav id="nav"></nav>
+<main>
+<section id="s-pos">
+  <div class="card"><h2>掃碼結帳</h2>
+    <div class="row"><input id="sc-pos" list="names" placeholder="掃條碼，或輸入商品名稱" autocomplete="off"><button class="btn" onclick="onScan('pos')">加入</button></div></div>
+  <div class="card"><div class="wrap"><table><thead><tr><th>商品</th><th>單價</th><th>數量</th><th>小計</th></tr></thead><tbody id="cart"></tbody></table></div>
+    <div class="row" style="margin-top:.75rem"><label for="disc">折扣金額</label><input id="disc" type="number" min="0" placeholder="0" oninput="renderCart()" style="flex:0 0 8rem"></div>
+    <div class="total"><span>合計</span><span id="sum">NT$0</span></div>
+    <button class="btn" id="coBtn" onclick="checkout()">結帳並扣庫存</button></div>
+</section>
+
+<section id="s-cnt">
+  <div class="card"><h2>盤點（掃一個、輸入數量）</h2>
+    <p class="hint">第一次掃到的條碼，會請你選它是清單裡的哪個商品。</p>
+    <div class="row"><input id="sc-cnt" list="names" placeholder="掃條碼，或輸入商品名稱" autocomplete="off"><button class="btn" onclick="onScan('cnt')">選取</button></div>
+    <div id="pk-cnt"></div></div>
+</section>
+
+<section id="s-inv">
+  <div class="grid" id="invStat"></div>
+  <div class="card"><div class="row">
+    <input id="iq" placeholder="搜尋商品或條碼" oninput="renderInv()">
+    <label class="row" style="margin:0"><input type="checkbox" id="onlyLow" style="flex:0 0 auto" onchange="renderInv()"> 只看快沒貨</label>
+    <label for="tgt">目標毛利率 %</label><input id="tgt" type="number" value="30" min="1" max="90" oninput="renderInv()" style="flex:0 0 6rem"></div></div>
+  <div class="card wrap"><table><thead><tr><th>商品</th><th>庫存</th><th>狀態</th><th>售價</th><th>進貨價</th><th>毛利率</th><th>建議售價</th></tr></thead><tbody id="inv"></tbody></table></div>
+</section>
+
+<section id="s-in">
+  <div class="card"><h2>進貨</h2>
+    <div class="row"><input id="sc-in" list="names" placeholder="掃條碼，或輸入商品名稱" autocomplete="off"><button class="btn" onclick="onScan('in')">選取</button></div>
+    <div id="pk-in"></div></div>
+</section>
+
+<section id="s-adj">
+  <div class="card"><h2>自用／報廢（不算營收）</h2>
+    <div class="row"><input id="sc-adj" list="names" placeholder="掃條碼，或輸入商品名稱" autocomplete="off"><button class="btn" onclick="onScan('adj')">選取</button></div>
+    <div id="pk-adj"></div></div>
+</section>
+
+<section id="s-rep">
+  <div class="card"><h2>報表</h2><div class="row"><input id="rd" type="date" style="flex:0 0 12rem"><button class="btn" onclick="loadRep()">查詢</button></div></div>
+  <div id="repOut"></div>
+</section>
+</main>
+</div>
+
+<datalist id="names"></datalist><datalist id="sups"></datalist>
+
+<div class="modal" id="bindM"><div class="box">
+  <h2>這個條碼還沒登記</h2><p class="hint" id="bcTxt"></p>
+  <div class="row" style="margin-top:.5rem"><input id="bq" placeholder="搜尋要綁定的商品名稱" oninput="renderBind()"></div>
+  <div id="bl"></div>
+  <div class="row"><label for="bstock">現有庫存（選填）</label><input id="bstock" type="number" min="0" style="flex:0 0 7rem"></div>
+  <button class="btn ghost" onclick="$('newF').style.display='block'">這是全新商品</button>
+  <div id="newF" style="display:none;margin-top:.75rem">
+    <div class="row"><select id="nf-s"><option>印尼</option><option>越南</option></select><input id="nf-cat" placeholder="品項（例如 飲料）"></div>
+    <div class="row"><input id="nf-name" placeholder="商品名稱（品牌＋口味）"><input id="nf-brand" placeholder="品牌"></div>
+    <div class="row"><input id="nf-price" type="number" placeholder="售價"><input id="nf-cost" type="number" placeholder="進貨價"><input id="nf-sup" list="sups" placeholder="廠商"></div>
+    <button class="btn" onclick="doNew()">新增商品</button></div>
+  <div class="row" style="margin-top:.75rem"><button class="btn ghost" onclick="closeBind()">取消</button></div>
+</div></div>
+
+<div class="modal" id="rcpt"><div class="box"><h2>✅ 結帳完成</h2>
+  <p class="hint">可以讓客人看螢幕，或複製後傳 LINE。</p><pre id="rcptText"></pre>
+  <div class="row"><button class="btn" onclick="copyRcpt()">複製明細</button><button class="btn ghost" onclick="closeRcpt()">關閉</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// 部署 Apps Script 後，把網頁應用程式網址貼在這裡
+var API='https://script.google.com/macros/s/AKfycbwgCpZdzOKj-urQurDeYcdU9Nfs6ilBAwykGMmEMlgOngUjz-c0yP927X_3xkN2StJh/exec';
+var PW='',items=[],cart=[],picked={},after=null,curBc='',bindList=[];
+var TABS=[['pos','結帳'],['cnt','盤點'],['inv','庫存'],['in','進貨'],['adj','自用／報廢'],['rep','報表']];
+var $=function(id){return document.getElementById(id)};
+var money=function(n){return 'NT$'+Math.round(n).toLocaleString()};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2500)}
+function call(a,d){
+  if(API.indexOf('http')!==0)return Promise.reject(new Error('尚未設定 API 網址'));
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({action:a,pw:PW},d||{}))})
+    .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j});
+}
+function login(){
+  PW=$('pw').value;$('lerr').textContent='登入中…';
+  call('load').then(function(j){items=j.items;try{sessionStorage.setItem('pw',PW)}catch(e){}start()})
+    .catch(function(e){$('lerr').textContent=e.message});
+}
+function start(){$('login').style.display='none';$('app').style.display='block';fillLists();
+  $('nav').innerHTML=TABS.map(function(t){return '<button onclick="show(\''+t[0]+'\')">'+t[1]+'</button>'}).join('');
+  var d=new Date();$('rd').value=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+  ['pos','cnt','in','adj'].forEach(function(k){$('sc-'+k).addEventListener('keydown',function(e){if(e.key==='Enter')onScan(k)})});
+  show('pos');renderCart()}
+function refresh(){return call('load').then(function(j){items=j.items;fillLists();renderInv()})}
+function fillLists(){
+  $('names').innerHTML=items.map(function(i){return '<option value="'+esc(i.name)+'">'}).join('');
+  var s={};items.forEach(function(i){if(i.sup)s[i.sup]=1});
+  $('sups').innerHTML=Object.keys(s).map(function(x){return '<option value="'+esc(x)+'">'}).join('')}
+function show(k){TABS.forEach(function(t,x){$('s-'+t[0]).classList.toggle('on',t[0]===k);$('nav').children[x].classList.toggle('on',t[0]===k)});
+  if(k==='inv')renderInv();if(k==='rep')loadRep();var s=$('sc-'+k);if(s)s.focus()}
+function st(i){return i.stock===null?['未盤點','t-gray',2]:i.stock<=0?['缺貨','t-bad',0]:i.stock<=i.safe?['快沒貨','t-warn',1]:['正常','t-ok',3]}
+
+function resolve(v){v=v.trim();if(!v)return null;
+  var it=items.filter(function(i){return i.bc===v||i.name===v})[0];if(it)return it;
+  if(/^\d{6,}$|^[A-Za-z]{1,3}\d+$/.test(v))return {unknown:v};
+  toast('找不到：'+v);return null}
+function onScan(k){var el=$('sc-'+k),r=resolve(el.value);el.value='';if(!r)return;
+  if(r.unknown){askBind(r.unknown,function(it){use(k,it)});return}use(k,r)}
+function use(k,it){if(k==='pos')addCart(it);else{picked[k]=it;renderPick(k)}}
+
+/* 結帳 */
+function addCart(it){if(it.price===null){toast(it.name+' 還沒填售價');return}
+  var c=cart.filter(function(x){return x.it.s===it.s&&x.it.r===it.r})[0];if(c)c.q++;else cart.push({it:it,q:1});renderCart();$('sc-pos').focus()}
+function chg(i,d){cart[i].q+=d;if(cart[i].q<1)cart.splice(i,1);renderCart()}
+function renderCart(){var s=0;
+  $('cart').innerHTML=cart.length?cart.map(function(c,i){var a=c.it.price*c.q;s+=a;
+    return '<tr><td>'+esc(c.it.name)+'</td><td>'+money(c.it.price)+'</td><td class="q"><button onclick="chg('+i+',-1)">−</button> '+c.q+' <button onclick="chg('+i+',1)">+</button></td><td>'+money(a)+'</td></tr>'}).join(''):'<tr><td colspan="4" class="hint">尚未掃描商品</td></tr>';
+  $('sum').textContent=money(s-(+$('disc').value||0))}
+function rText(lines,disc,total){var d=new Date();
+  return '牧菈村 TOKO MURAH CHEN\n'+d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'\n\n'
+   +lines.map(function(c){return '・'+c.it.name+' ×'+c.q+' = '+money(c.it.price*c.q)}).join('\n')+(disc?'\n折扣：−'+money(disc):'')+'\n\n合計：'+money(total)+'\n謝謝惠顧！'}
+function checkout(){if(!cart.length){toast('清單是空的');return}
+  var lines=cart.slice(),d=+$('disc').value||0;$('coBtn').disabled=true;
+  call('checkout',{lines:lines.map(function(c){return {s:c.it.s,r:c.it.r,q:c.q}}),discount:d}).then(function(j){
+    cart=[];$('disc').value='';renderCart();$('rcptText').textContent=rText(lines,d,j.total);$('rcpt').classList.add('on');refresh()})
+    .catch(function(e){toast(e.message)}).then(function(){$('coBtn').disabled=false})}
+function closeRcpt(){$('rcpt').classList.remove('on');$('sc-pos').focus()}
+function copyRcpt(){var t=$('rcptText').textContent;
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('已複製，可貼到 LINE')},function(){toast('請手動選取文字複製')});else toast('請手動選取文字複製')}
+
+/* 盤點、進貨、自用 */
+function renderPick(k){var it=picked[k],el=$('pk-'+k);if(!it){el.innerHTML='';return}
+  var h='<div class="pick"><b>'+esc(it.name)+'</b><br><span class="hint">條碼 '+esc(it.bc||'—')+'　目前庫存 '+(it.stock===null?'未盤點':it.stock)+'</span></div>';
+  if(k==='cnt')h+='<div class="row"><input id="cn-q" type="number" min="0" placeholder="實際數量" onkeydown="if(event.key===\'Enter\')doCnt()"><button class="btn" onclick="doCnt()">儲存盤點</button></div>';
+  if(k==='in')h+='<div class="row"><input id="in-q" type="number" min="1" placeholder="進貨數量"><input id="in-c" type="number" min="0" placeholder="進貨價" value="'+(it.cost===null?'':it.cost)+'"><input id="in-s" list="sups" placeholder="廠商（選填）" value="'+esc(it.sup)+'"></div><button class="btn" onclick="doIn()">確認進貨</button>';
+  if(k==='adj')h+='<div class="row"><select id="aj-w"><option>自用</option><option>過期報廢</option><option>破損</option><option>試吃／送人</option></select><input id="aj-q" type="number" min="1" placeholder="數量"></div><button class="btn" onclick="doAdj()">確認扣庫存</button>';
+  el.innerHTML=h;var f=el.querySelector('input,select');if(f)f.focus()}
+function done(k,msg){toast(msg);picked[k]=null;renderPick(k);refresh();$('sc-'+k).focus()}
+function doCnt(){var it=picked.cnt;call('setStock',{s:it.s,r:it.r,q:$('cn-q').value}).then(function(){done('cnt','已儲存盤點')}).catch(function(e){toast(e.message)})}
+function doIn(){var it=picked.in;call('receive',{s:it.s,r:it.r,q:$('in-q').value,cost:$('in-c').value,sup:$('in-s').value}).then(function(){done('in','已進貨')}).catch(function(e){toast(e.message)})}
+function doAdj(){var it=picked.adj;call('adjust',{s:it.s,r:it.r,q:$('aj-q').value,why:$('aj-w').value}).then(function(){done('adj','已扣庫存，不計入營收')}).catch(function(e){toast(e.message)})}
+
+/* 新條碼 */
+function askBind(bc,cb){curBc=bc;after=cb;$('bcTxt').textContent='條碼：'+bc;$('bq').value='';$('bstock').value='';$('newF').style.display='none';renderBind();$('bindM').classList.add('on');$('bq').focus()}
+function renderBind(){var q=$('bq').value.trim().toLowerCase();
+  bindList=items.filter(function(i){return !i.bc&&(!q||i.name.toLowerCase().indexOf(q)>=0)}).slice(0,8);
+  $('bl').innerHTML=bindList.length?bindList.map(function(i,x){return '<button class="li" onclick="doBind('+x+')">'+esc(i.name)+'</button>'}).join(''):'<p class="hint">沒有符合、且還沒條碼的商品</p>'}
+function closeBind(){$('bindM').classList.remove('on')}
+function finish(){return call('load').then(function(j){items=j.items;fillLists();closeBind();var n=items.filter(function(i){return i.bc===curBc})[0];toast('已登記');if(after&&n)after(n)})}
+function doBind(x){var it=bindList[x];call('bind',{s:it.s,r:it.r,bc:curBc,q:$('bstock').value}).then(finish).catch(function(e){toast(e.message)})}
+function doNew(){call('addItem',{s:$('nf-s').value,cat:$('nf-cat').value,bc:curBc,name:$('nf-name').value.trim(),brand:$('nf-brand').value,price:$('nf-price').value,cost:$('nf-cost').value,sup:$('nf-sup').value,q:$('bstock').value}).then(finish).catch(function(e){toast(e.message)})}
+
+/* 庫存與價格檢查 */
+function renderInv(){var t=(+$('tgt').value||0)/100,ok=t>0&&t<1,q=$('iq').value.trim().toLowerCase(),low=$('onlyLow').checked,n1=0,n2=0,n3=0,n4=0;
+  items.forEach(function(i){var s=st(i)[2];if(s===0)n2++;if(s===1)n1++;if(i.stock!==null)n3++;
+    if(ok&&i.price>0&&i.cost!==null&&(i.price-i.cost)/i.price<t-0.00001)n4++});
+  $('invStat').innerHTML='<div class="stat">商品數<b>'+items.length+'</b></div><div class="stat">已盤點<b>'+n3+'</b></div><div class="stat">快沒貨<b>'+n1+'</b></div><div class="stat">缺貨<b>'+n2+'</b></div><div class="stat">價格偏低<b>'+n4+'</b></div>';
+  var rows=items.filter(function(i){return (!q||(i.name+i.bc).toLowerCase().indexOf(q)>=0)&&(!low||st(i)[2]<2)}).sort(function(a,b){return st(a)[2]-st(b)[2]||String(a.name).localeCompare(b.name)});
+  $('inv').innerHTML=rows.map(function(i){var s=st(i),m=(i.price>0&&i.cost!==null)?(i.price-i.cost)/i.price:null,lo=ok&&m!==null&&m<t-0.00001,sug=(ok&&i.cost!==null)?Math.ceil(+(i.cost/(1-t)).toFixed(4)):null;
+    return '<tr><td>'+esc(i.name)+'</td><td>'+(i.stock===null?'—':i.stock)+'</td><td><span class="tag '+s[1]+'">'+s[0]+'</span></td><td>'+(i.price===null?'—':money(i.price))+'</td><td>'+(i.cost===null?'—':money(i.cost))+'</td><td>'+(m===null?'—':'<span class="tag '+(lo?'t-bad':'t-ok')+'">'+(m*100).toFixed(1)+'%</span>')+'</td><td>'+(lo?money(sug):'—')+'</td></tr>'}).join('')||'<tr><td colspan="7" class="hint">沒有符合的商品</td></tr>'}
+
+/* 報表 */
+function loadRep(){call('report',{date:$('rd').value.replace(/-/g,'/')}).then(function(j){
+  $('repOut').innerHTML='<div class="grid"><div class="stat">營收<b>'+money(j.rev)+'</b></div><div class="stat">單數<b>'+j.orders+'</b></div><div class="stat">銷貨毛利<b>'+money(j.rev-j.cost)+'</b></div><div class="stat">自用／報廢損耗<b>'+money(j.loss)+'</b></div><div class="stat">扣除損耗後<b>'+money(j.rev-j.cost-j.loss)+'</b></div></div>'
+  +'<div class="card wrap"><h2>熱銷商品</h2><table><thead><tr><th>商品</th><th>數量</th><th>金額</th></tr></thead><tbody>'+(j.top.map(function(t){return '<tr><td>'+esc(t.n)+'</td><td>'+t.q+'</td><td>'+money(t.m)+'</td></tr>'}).join('')||'<tr><td colspan="3" class="hint">這天沒有銷售</td></tr>')+'</tbody></table></div>'
+  +'<div class="card wrap"><h2>自用／報廢</h2><table><thead><tr><th>商品</th><th>數量</th><th>原因</th><th>成本</th></tr></thead><tbody>'+(j.lossRows.map(function(t){return '<tr><td>'+esc(t.n)+'</td><td>'+t.q+'</td><td>'+esc(t.why)+'</td><td>'+money(t.c)+'</td></tr>'}).join('')||'<tr><td colspan="4" class="hint">沒有記錄</td></tr>')+'</tbody></table></div>'}).catch(function(e){toast(e.message)})}
+
+try{var sp=sessionStorage.getItem('pw');if(sp&&API.indexOf('http')===0){$('pw').value=sp;login()}}catch(e){}
+</script>
+</body>
+</html>
